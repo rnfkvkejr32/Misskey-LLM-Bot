@@ -49,7 +49,7 @@ const config = {
   botUsernameOverride: process.env.BOT_USERNAME?.trim() || '',
   botUserIdOverride: process.env.BOT_USER_ID?.trim() || '',
 
-  llmApiUrl: trimTrailingSlash(process.env.LLM_API_URL?.trim() || 'http://host.docker.internal:11434/v1/chat/completions'),
+  llmApiUrl: trimTrailingSlash(process.env.LLM_API_URL?.trim() || 'http://127.0.0.1:11434/v1/chat/completions'),
   llmApiKey: process.env.LLM_API_KEY?.trim() || 'ollama',
   llmModel: process.env.LLM_MODEL,
   maxMemory: Math.max(0, parseNumber(process.env.MAX_MEMORY, 20)),
@@ -73,7 +73,7 @@ const config = {
   forceLocalOnly: parseBoolean(process.env.FORCE_LOCAL_ONLY, false),
 
   accessMode: process.env.ACCESS_MODE?.trim().toLowerCase() || 'following_or_local',
-  allowedInstance: normalizeHost(process.env.ALLOWED_INSTANCE || ''),
+  allowedInstance: normalizeHost(process.env.ALLOWED_INSTANCE || 'gameguard.moe'),
   autoFollowBack: parseBoolean(process.env.AUTO_FOLLOW_BACK, false),
   autoFollowLocalOnly: parseBoolean(process.env.AUTO_FOLLOW_LOCAL_ONLY, false),
 
@@ -82,7 +82,7 @@ const config = {
 
   enableImageGeneration: parseBoolean(process.env.ENABLE_IMAGE_GENERATION, false),
   comfyBaseUrl: trimTrailingSlash(process.env.COMFYUI_BASE_URL?.trim() || 'http://host.docker.internal:8000'),
-  comfyWorkflowFile: process.env.COMFYUI_WORKFLOW_FILE?.trim() || '/app/workflows/comfyui_api_workflow.json',
+  comfyWorkflowFile: process.env.COMFYUI_WORKFLOW_FILE?.trim() || '/app/workflows/anima_preview3_qwen_txt2img_api.json',
   comfyDiffusionModel: process.env.COMFYUI_DIFFUSION_MODEL?.trim() || 'anima-preview3-base.safetensors',
   comfyTextEncoder: process.env.COMFYUI_TEXT_ENCODER?.trim() || 'qwen_3_06b_base.safetensors',
   comfyVae: process.env.COMFYUI_VAE?.trim() || 'qwen_image_vae.safetensors',
@@ -105,15 +105,14 @@ const config = {
   imageTimeoutSec: Math.max(5, parseNumber(process.env.IMAGE_TIMEOUT_SEC, 180)),
   imagePollIntervalMs: Math.max(200, parseNumber(process.env.IMAGE_POLL_INTERVAL_MS, 1500)),
   imageRequirePrefix: parseBoolean(process.env.IMAGE_REQUIRE_PREFIX, true),
-    enableNsfwFilter: parseBoolean(process.env.ENABLE_NSFW_FILTER, true),
-  nsfwApiBaseUrl: trimTrailingSlash(process.env.NSFW_API_BASE_URL?.trim() || 'http://nsfw-api:8000'),
+
+  enableNsfwFilter: parseBoolean(process.env.ENABLE_NSFW_FILTER, true),
+  nsfwFilterEnabled: parseBoolean(process.env.ENABLE_NSFW_FILTER, true),
+  nsfwApiBaseUrl: trimTrailingSlash(process.env.NSFW_API_BASE_URL?.trim() || 'http://host.docker.internal:8088'),
   nsfwRequestTimeoutMs: Math.max(1000, parseNumber(process.env.NSFW_REQUEST_TIMEOUT_MS, 120000)),
   nsfwBlockReview: parseBoolean(process.env.NSFW_BLOCK_REVIEW, true),
   nsfwBlockScore: parseNumber(process.env.NSFW_BLOCK_SCORE, 0.8),
   nsfwQuarantineDir: process.env.NSFW_QUARANTINE_DIR?.trim() || '/app/quarantine',
-  imageBlockedReplyText:
-    process.env.IMAGE_BLOCKED_REPLY_TEXT?.trim() ||
-    '생성된 이미지가 안전 기준에 맞지 않아 첨부하지 않았어요.',
 };
 
 const misskeyWsUrl = config.misskeyWsUrl
@@ -548,11 +547,75 @@ function isImageCommand(text) {
   return config.imageCommandPrefixes.some((prefix) => source.startsWith(prefix));
 }
 
-function extractImagePrompt(text) {
+function clampDimension(value, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  const rounded = Math.round(n / 64) * 64;
+  return Math.max(512, Math.min(1536, rounded));
+}
+
+function parseImageRequest(text) {
   const source = normalizeCommandSource(text);
   const prefix = config.imageCommandPrefixes.find((p) => source.startsWith(p));
-  if (!prefix) return '';
-  return source.slice(prefix.length).trim();
+
+  if (!prefix) {
+    return {
+      prompt: '',
+      width: config.comfyWidth,
+      height: config.comfyHeight,
+    };
+  }
+
+  const rest = source.slice(prefix.length).trim();
+  if (!rest) {
+    return {
+      prompt: '',
+      width: config.comfyWidth,
+      height: config.comfyHeight,
+    };
+  }
+
+  const parts = rest.split(/\s+/);
+  const first = String(parts[0] || '').toLowerCase();
+
+  const presets = {
+    square: [1024, 1024],
+    정사각형: [1024, 1024],
+    portrait: [896, 1152],
+    vertical: [896, 1152],
+    세로: [896, 1152],
+    landscape: [1152, 896],
+    horizontal: [1152, 896],
+    가로: [1152, 896],
+  };
+
+  if (presets[first]) {
+    const [width, height] = presets[first];
+    return {
+      prompt: parts.slice(1).join(' ').trim(),
+      width,
+      height,
+    };
+  }
+
+  const match = first.match(/^(\d{3,4})x(\d{3,4})$/i);
+  if (match) {
+    return {
+      prompt: parts.slice(1).join(' ').trim(),
+      width: clampDimension(match[1], config.comfyWidth),
+      height: clampDimension(match[2], config.comfyHeight),
+    };
+  }
+
+  return {
+    prompt: rest,
+    width: config.comfyWidth,
+    height: config.comfyHeight,
+  };
+}
+
+function extractImagePrompt(text) {
+  return parseImageRequest(text).prompt;
 }
 
 async function loadComfyWorkflowTemplate() {
@@ -572,7 +635,7 @@ function setNodeInput(workflow, nodeId, key, value) {
   node.inputs[key] = value;
 }
 
-function buildComfyPromptPayload({ prompt, noteId }) {
+function buildComfyPromptPayload({ prompt, noteId, width, height }) {
   if (!comfyWorkflowTemplate) {
     throw new Error('ComfyUI workflow template is not loaded');
   }
@@ -585,8 +648,8 @@ function buildComfyPromptPayload({ prompt, noteId }) {
   setNodeInput(workflow, '3', 'vae_name', config.comfyVae);
   setNodeInput(workflow, '4', 'text', positive);
   setNodeInput(workflow, '5', 'text', config.comfyNegative);
-  setNodeInput(workflow, '6', 'width', config.comfyWidth);
-  setNodeInput(workflow, '6', 'height', config.comfyHeight);
+  setNodeInput(workflow, '6', 'width', width ?? config.comfyWidth);
+  setNodeInput(workflow, '6', 'height', height ?? config.comfyHeight);
   setNodeInput(workflow, '6', 'batch_size', config.comfyBatchSize);
   setNodeInput(workflow, '7', 'seed', crypto.randomInt(0, 2 ** 31 - 1));
   setNodeInput(workflow, '7', 'steps', config.comfySteps);
@@ -656,102 +719,98 @@ async function downloadComfyImage(imageMeta) {
   };
 }
 
-function sanitizeFilename(name) {
-  return String(name || 'generated.png')
-    .replace(/[^\w.\-]+/g, '_')
-    .replace(/_+/g, '_')
-    .slice(0, 120);
+
+function getFileExtensionFromName(filename) {
+  const name = String(filename || '').toLowerCase();
+  if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'jpg';
+  if (name.endsWith('.webp')) return 'webp';
+  if (name.endsWith('.gif')) return 'gif';
+  return 'png';
 }
 
-async function classifyImageBufferViaNsfwApi({ buffer, filename, mimeType }) {
-  if (!config.enableNsfwFilter) {
+function slugifyFilenamePrefix(filename) {
+  const stem = String(filename || 'image')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 80);
+  return stem || 'image';
+}
+
+async function writeNsfwQuarantineFile({ buffer, filename, label, score }) {
+  if (!config.nsfwQuarantineDir) return null;
+
+  const roundedScore = Number.isFinite(score) ? score.toFixed(3) : '0.000';
+  const safeLabel = String(label || 'unknown').replace(/[^a-z0-9_-]+/gi, '_').toLowerCase();
+  const ext = getFileExtensionFromName(filename);
+  const prefix = slugifyFilenamePrefix(filename);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const target = `${config.nsfwQuarantineDir}/${prefix}_${stamp}_${safeLabel}_${roundedScore}.${ext}`;
+
+  await fs.mkdir(config.nsfwQuarantineDir, { recursive: true });
+  await fs.writeFile(target, buffer);
+  return target;
+}
+
+async function reviewImageForNsfw({ buffer, filename, mimeType, noteId }) {
+  if (!config.nsfwFilterEnabled) {
     return {
-      enabled: false,
-      label: 'safe',
+      checked: false,
+      blocked: false,
+      label: 'disabled',
       score: 0,
-      raw: null,
-      shouldBlock: false,
+      quarantinePath: null,
     };
   }
 
   const form = new FormData();
   form.append('file', buffer, {
-    filename: filename || `generated-${Date.now()}.png`,
+    filename: filename || 'generated.png',
     contentType: mimeType || 'image/png',
   });
 
   const response = await axios.post(`${config.nsfwApiBaseUrl}/predict/upload`, form, {
     headers: form.getHeaders(),
+    timeout: config.nsfwRequestTimeoutMs,
     maxBodyLength: Infinity,
     maxContentLength: Infinity,
-    timeout: config.nsfwRequestTimeoutMs,
   });
 
-  const raw = response.data || {};
+  const raw = response?.data?.result ?? response?.data ?? {};
   const score = Number(raw.score ?? raw.nsfw_score ?? 0);
-  const label = String(raw.label || '').trim().toLowerCase() || (score >= config.nsfwBlockScore ? 'nsfw' : 'safe');
+  const label =
+    String(raw.label || '').trim().toLowerCase() ||
+    (score >= config.nsfwBlockScore ? 'nsfw' : 'safe');
 
-  const shouldBlock =
+  const blocked =
     label === 'nsfw' ||
     (config.nsfwBlockReview && label === 'review') ||
     score >= config.nsfwBlockScore;
 
-  return {
-    enabled: true,
-    label,
-    score,
-    raw,
-    shouldBlock,
-  };
-}
-
-async function quarantineBlockedImage({ buffer, filename, label, score, noteId }) {
-  if (!config.nsfwQuarantineDir) return null;
-
-  await fs.mkdir(config.nsfwQuarantineDir, { recursive: true });
-
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const safeName = sanitizeFilename(filename || 'generated.png');
-  const safeLabel = sanitizeFilename(label || 'blocked');
-  const roundedScore = Number.isFinite(score) ? score.toFixed(4) : 'unknown';
-  const prefix = noteId ? `note-${sanitizeFilename(noteId)}_` : '';
-  const target = `${config.nsfwQuarantineDir}/${prefix}${stamp}_${safeLabel}_${roundedScore}_${safeName}`;
-
-  await fs.writeFile(target, buffer);
-  return target;
-}
-
-async function moderateGeneratedImageBeforeUpload(downloaded, { noteId, prompt }) {
-  const moderation = await classifyImageBufferViaNsfwApi(downloaded);
-
-  if (!moderation.shouldBlock) {
-    return {
-      allowUpload: true,
-      ...moderation,
-      quarantinedPath: null,
-    };
+  let quarantinePath = null;
+  if (blocked) {
+    quarantinePath = await writeNsfwQuarantineFile({
+      buffer,
+      filename: filename || `${noteId || 'generated'}.png`,
+      label,
+      score,
+    });
   }
 
-  const quarantinedPath = await quarantineBlockedImage({
-    buffer: downloaded.buffer,
-    filename: downloaded.filename,
-    label: moderation.label,
-    score: moderation.score,
-    noteId,
-  });
-
-  log('warn', 'Blocked generated image before Misskey upload.', {
-    noteId,
-    label: moderation.label,
-    score: moderation.score,
-    quarantinedPath,
-    promptPreview: String(prompt || '').slice(0, 120),
+  log('info', 'NSFW filter result.', {
+    noteId: noteId || null,
+    label,
+    score,
+    blocked,
+    quarantinePath,
   });
 
   return {
-    allowUpload: false,
-    ...moderation,
-    quarantinedPath,
+    checked: true,
+    blocked,
+    label,
+    score,
+    quarantinePath,
   };
 }
 
@@ -773,8 +832,8 @@ async function uploadBufferToMisskeyDrive({ buffer, filename, mimeType }) {
   return response.data;
 }
 
-async function generateImageViaComfy({ prompt, noteId }) {
-  const payload = buildComfyPromptPayload({ prompt, noteId });
+async function generateImageViaComfy({ prompt, noteId, width, height }) {
+  const payload = buildComfyPromptPayload({ prompt, noteId, width, height });
   const queued = await queueComfyPrompt(payload);
   const promptId = queued?.prompt_id;
 
@@ -786,64 +845,75 @@ async function generateImageViaComfy({ prompt, noteId }) {
 
   const imageMeta = await waitForComfyImage(promptId);
   const downloaded = await downloadComfyImage(imageMeta);
-
-  const moderation = await moderateGeneratedImageBeforeUpload(downloaded, {
+  const nsfwReview = await reviewImageForNsfw({
+    buffer: downloaded.buffer,
+    filename: downloaded.filename,
+    mimeType: downloaded.mimeType,
     noteId,
-    prompt,
   });
 
-  if (!moderation.allowUpload) {
-    return {
-      blocked: true,
-      moderation,
-      uploadedFile: null,
-    };
+  if (nsfwReview.blocked) {
+    const err = new Error('NSFW image blocked');
+    err.code = 'NSFW_BLOCKED';
+    err.nsfw = nsfwReview;
+    throw err;
   }
 
-  const uploadedFile = await uploadBufferToMisskeyDrive(downloaded);
-
-  return {
-    blocked: false,
-    moderation,
-    uploadedFile,
-  };
+  const uploaded = await uploadBufferToMisskeyDrive(downloaded);
+  return uploaded;
 }
 
 async function handleImageCommand(note, cleanedUserText) {
-  const imagePrompt = extractImagePrompt(cleanedUserText);
+  const parsed = parseImageRequest(cleanedUserText);
+  const imagePrompt = parsed.prompt;
+  const imageVisibility = getClampedImageReplyVisibility(note);
+
   if (!imagePrompt) {
     await sendReply({
       note,
-      text: `사용법: ${config.imageCommandPrefixes[0] || '/img'} 프롬프트`,
+      text: `사용법: ${config.imageCommandPrefixes[0] || '/img'} [square|portrait|landscape|정사각형|세로|가로|1024x1024] 프롬프트`,
+      visibilityOverride: imageVisibility,
     });
     return;
   }
 
   try {
-    const result = await generateImageViaComfy({
+    const uploadedFile = await generateImageViaComfy({
       prompt: imagePrompt,
       noteId: note.id,
+      width: parsed.width,
+      height: parsed.height,
     });
-
-    if (result.blocked) {
-      await sendReply({
-        note,
-        text: config.imageBlockedReplyText,
-      });
-      return;
-    }
 
     await sendReply({
       note,
       text: '',
-      fileIds: [result.uploadedFile.id],
+      fileIds: [uploadedFile.id],
+      visibilityOverride: imageVisibility,
     });
   } catch (error) {
     const details = error?.response?.data || error?.message || String(error);
+
+    if (error?.code === 'NSFW_BLOCKED') {
+      log('warn', 'Generated image blocked by NSFW filter.', {
+        noteId: note.id,
+        label: error?.nsfw?.label || null,
+        score: error?.nsfw?.score || null,
+        quarantinePath: error?.nsfw?.quarantinePath || null,
+      });
+      await sendReply({
+        note,
+        text: '생성된 이미지가 NSFW 필터에 의해 차단되었어요.',
+        visibilityOverride: imageVisibility,
+      });
+      return;
+    }
+
     log('error', 'Failed to generate image via ComfyUI.', { noteId: note.id, details });
     await sendReply({
       note,
       text: '이미지 생성 중 오류가 발생했어요. ComfyUI 상태와 모델/워크플로 설정을 확인해 주세요.',
+      visibilityOverride: imageVisibility,
     });
   }
 }
@@ -1128,6 +1198,13 @@ async function main() {
     autoFollowLocalOnly: config.autoFollowLocalOnly,
     allowedInstance: config.allowedInstance,
     imageGeneration: config.enableImageGeneration,
+  });
+  log('info', 'NSFW filter config.', {
+    enabled: config.nsfwFilterEnabled,
+    apiBaseUrl: config.nsfwApiBaseUrl,
+    blockReview: config.nsfwBlockReview,
+    blockScore: config.nsfwBlockScore,
+    quarantineDir: config.nsfwQuarantineDir || null,
   });
 }
 

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+<rect width="1280" height="720" fill="#f4f7fb"/>
+<rect x="80" y="80" width="1120" height="560" rx="24" fill="#ffffff" stroke="#d8e0ea"/>
+<text x="640" y="330" text-anchor="middle" font-family="Arial, sans-serif" font-size="52" fill="#5b6470">Reply Example</text>
+<text x="640" y="390" text-anchor="middle" font-family="Arial, sans-serif" font-size="24" fill="#7d8794">Replace this placeholder with your real screenshot.</text>
+</svg>
