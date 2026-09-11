@@ -5,15 +5,30 @@ services:
       dockerfile: Dockerfile
     container_name: misskey-llm-bot
     restart: unless-stopped
-    env_file:
-      - .env
-    depends_on:
-      - nsfw-api
     volumes:
       - ./workflows:/app/workflows:ro
       - ./quarantine:/app/quarantine
+    env_file:
+      - .env
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+  discord-llm-bot:
+    build:
+      context: ./discord-bot
+      dockerfile: Dockerfile
+    container_name: discord-llm-bot
+    restart: unless-stopped
+    env_file:
+      - ./discord-bot/.env
+    volumes:
+      - ./workflows:/app/workflows:ro
+      - ./discord-bot/data:/app/data
+      - ./discord-bot/quarantine:/app/quarantine
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - nsfw-api
 
   nsfw-api:
     build:
@@ -26,13 +41,13 @@ services:
       PORT: 8000
       OPENNSFW2_HOME: /models
       KERAS_BACKEND: tensorflow
-      SAFE_THRESHOLD: ${NSFW_SAFE_THRESHOLD:-0.2}
-      NSFW_THRESHOLD: ${NSFW_THRESHOLD:-0.8}
-      MAX_UPLOAD_MB: ${NSFW_MAX_UPLOAD_MB:-20}
+      SAFE_THRESHOLD: 0.2
+      NSFW_THRESHOLD: 0.8
+      MAX_UPLOAD_MB: 20
     ports:
-      - "8088:8000"
+       - "127.0.0.1:8088:8000"
     volumes:
-      - ./nsfw-cache:/models
+      - ./cache:/models
       - ./input:/data/input
       - ./output:/data/output
     restart: unless-stopped
@@ -45,10 +60,10 @@ services:
     environment:
       OPENNSFW2_HOME: /models
       KERAS_BACKEND: tensorflow
-      SAFE_THRESHOLD: ${NSFW_SAFE_THRESHOLD:-0.2}
-      NSFW_THRESHOLD: ${NSFW_THRESHOLD:-0.8}
+      SAFE_THRESHOLD: 0.2
+      NSFW_THRESHOLD: 0.8
     volumes:
-      - ./nsfw-cache:/models
+      - ./cache:/models
       - ./input:/data/input
       - ./output:/data/output
     entrypoint: ["python", "-m", "app.cli"]

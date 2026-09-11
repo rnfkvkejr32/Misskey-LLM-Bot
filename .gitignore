@@ -1,6 +1,46 @@
-node_modules/
+# Secrets
 .env
 .env.*
-!.env.example
+**/.env
+**/.env.*
+filtered.env
+
+# Node
+node_modules/
+**/node_modules/
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Credentials
+.npmrc
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Runtime / generated data
+cache/
+input/
+output/
+quarantine/
+
+discord-bot/data/
+discord-bot/quarantine/
+
+# Backups
+*.bak
+*.old
+*.tmp
+
+# macOS
 .DS_Store
+**/.DS_Store
+
+# Local launch configuration
+launchd/
+
+# Logs / archives
+*.log
+*.zip

@@ -1,0 +1,38 @@
+services:
+  nsfw-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: opennsfw2-api
+    environment:
+      APP_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8000
+      OPENNSFW2_HOME: /models
+      KERAS_BACKEND: tensorflow
+      SAFE_THRESHOLD: 0.2
+      NSFW_THRESHOLD: 0.8
+      MAX_UPLOAD_MB: 20
+    ports:
+      - "8088:8000"
+    volumes:
+      - ./cache:/models
+      - ./input:/data/input
+      - ./output:/data/output
+    restart: unless-stopped
+
+  nsfw-cli:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: ["cli"]
+    environment:
+      OPENNSFW2_HOME: /models
+      KERAS_BACKEND: tensorflow
+      SAFE_THRESHOLD: 0.2
+      NSFW_THRESHOLD: 0.8
+    volumes:
+      - ./cache:/models
+      - ./input:/data/input
+      - ./output:/data/output
+    entrypoint: ["python", "-m", "app.cli"]

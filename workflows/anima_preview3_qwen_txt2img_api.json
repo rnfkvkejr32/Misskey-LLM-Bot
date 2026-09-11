@@ -23,7 +23,7 @@
   "4": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "text": "masterpiece, best quality, score_7, 1girl, solo, detailed anime illustration",
+      "text": "masterpiece, best quality, highres, absurdres, newest, safe",
       "clip": [
         "2",
         0
@@ -33,7 +33,7 @@
   "5": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "text": "worst quality, low quality, score_1, score_2, score_3, blurry, bad anatomy, bad hands, extra fingers, missing fingers, extra arms, extra legs, cropped hands",
+      "text": "worst quality, low quality, nsfw, lowres, score_1, score_2, score_3, signature, jpeg artifacts, jaggy lines, aliasing, blurry, bad anatomy, bad hands, extra fingers, missing fingers, extra arms, extra legs, cropped hands",
       "clip": [
         "2",
         0
@@ -43,8 +43,8 @@
   "6": {
     "class_type": "EmptySD3LatentImage",
     "inputs": {
-      "width": 1024,
-      "height": 1024,
+      "width": 832,
+      "height": 1216,
       "batch_size": 1
     }
   },
@@ -52,10 +52,10 @@
     "class_type": "KSampler",
     "inputs": {
       "seed": 1,
-      "steps": 50,
+      "steps": 12,
       "cfg": 4.5,
-      "sampler_name": "dpmpp_2m_sde_gpu",
-      "scheduler": "normal",
+      "sampler_name": "er_sde",
+      "scheduler": "simple",
       "denoise": 1.0,
       "model": [
         "1",
@@ -91,7 +91,7 @@
   "9": {
     "class_type": "SaveImage",
     "inputs": {
-      "filename_prefix": "misskey_anima",
+      "filename_prefix": "misskey_anima_base_curated",
       "images": [
         "8",
         0

@@ -1,39 +1,27 @@
 {
   "1": {
-    "class_type": "UNETLoader",
+    "class_type": "CheckpointLoaderSimple",
     "inputs": {
-      "unet_name": "anima-preview3-base.safetensors"
-    }
-  },
-  "2": {
-    "class_type": "CLIPLoader",
-    "inputs": {
-      "clip_name": "qwen_3_06b_base.safetensors"
-    }
-  },
-  "3": {
-    "class_type": "VAELoader",
-    "inputs": {
-      "vae_name": "qwen_image_vae.safetensors"
+      "ckpt_name": "waiIllustriousSDXL_v160.safetensors"
     }
   },
   "4": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "text": "masterpiece, best quality, score_7, sample prompt",
+      "text": "masterpiece, best quality, highres, absurdres, newest, safe, solo, 1girl,",
       "clip": [
-        "2",
-        0
+        "1",
+        1
       ]
     }
   },
   "5": {
     "class_type": "CLIPTextEncode",
     "inputs": {
-      "text": "worst quality, low quality",
+      "text": "worst quality, low quality, nsfw, lowres, score_1, score_2, score_3, signature, jpeg artifacts, jaggy lines, aliasing, blurry, bad anatomy, bad hands, extra fingers, missing fingers, extra arms, extra legs, cropped hands,",
       "clip": [
-        "2",
-        0
+        "1",
+        1
       ]
     }
   },
@@ -48,8 +36,8 @@
   "7": {
     "class_type": "KSampler",
     "inputs": {
-      "seed": 0,
-      "steps": 50,
+      "seed": 1,
+      "steps": 30,
       "cfg": 4.5,
       "sampler_name": "dpmpp_2m_sde_gpu",
       "scheduler": "normal",
@@ -80,15 +68,15 @@
         0
       ],
       "vae": [
-        "3",
-        0
+        "1",
+        2
       ]
     }
   },
   "9": {
     "class_type": "SaveImage",
     "inputs": {
-      "filename_prefix": "misskey_sample",
+      "filename_prefix": "misskey_wai",
       "images": [
         "8",
         0

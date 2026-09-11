@@ -1,237 +1,152 @@
-<p align="center">
-  <img src="docs/assets/banner.png" alt="Misskey LLM Bot" width="100%" />
-</p>
+# MisskeyLLM Docker Compose edition
 
-<p align="center">
-  <strong>Misskey LLM Bot</strong><br>
-  A self-hosted Misskey bot with Ollama/OpenAI-compatible text replies and optional ComfyUI image generation.
-</p>
+이 버전은 **docker compose로 상시 구동**하기 쉽게 정리한 수정본이다.
 
-<p align="center">
-  <a href="./README.ko.md">한국어</a>
-</p>
+기본 설계는 두 가지를 모두 지원한다.
 
-## Overview
+1. **호스트 macOS에서 이미 실행 중인 Ollama**에 컨테이너가 붙는 방식
+2. **같은 compose 스택 안에서 Ollama까지 같이 실행**하는 방식
 
-Misskey Ollama Bot is a self-hosted bot for Misskey that watches for mentions and replies, generates text with Ollama or any OpenAI-compatible API, and can optionally generate images through an external ComfyUI Desktop instance.
+## 포함된 수정점
 
-It is designed for practical deployment rather than demo-only usage, with support for:
+- WebSocket 재연결 버그 수정
+- 봇 계정 자동 감지 (`POST /api/i`)
+- 답글 기본 공개 범위를 원본 노트 기준으로 상속
+- `specified` 답글 시 `visibleUserIds` 포함
+- 채널 답글은 원본 `channelId`를 우선 재사용
+- 자동 포스트 기본 비활성화
+- Ollama OpenAI 호환 API / native API 둘 다 지원
+- 컨테이너 종료 시 SIGTERM/SIGINT 정리 처리 추가
 
-- mention and reply handling
-- local and federated remote users
-- relationship-based access control
-- automatic follow-back
-- Docker Compose deployment
-- Apple Silicon-friendly host workflows
-- optional ComfyUI image generation
-- safer image reply visibility clamping (`public -> home`)
-- startup NSFW filter configuration logging
+## 파일 설명
 
-## Features
+- `compose.yaml` : docker compose용 기본 스택
+- `Dockerfile` : bot 이미지 빌드용
+- `.env.example` : 환경 변수 예시
+- `bot.js` : 수정된 봇 본체
 
-- Replies to Misskey mentions automatically
-- Handles thread replies addressed to the bot
-- Supports Ollama and OpenAI-compatible text APIs
-- Optional image generation via external ComfyUI Desktop
-- Image aspect ratio presets and direct `WxH` parsing for `/img` commands
-- Supports local and federated remote Misskey users
-- Relationship-based access control
-- Optional automatic follow-back
-- Graceful WebSocket reconnect handling
-- Docker Compose deployment
-- Safer image reply visibility handling
-  - `public -> home`
-  - `home -> home`
-  - `followers -> followers`
-  - `specified -> specified`
+## 권장 구성
 
-## Screenshots
+### A. macOS 호스트의 Ollama를 그대로 사용
 
-### Project Banner
+이 경우 `.env`에서 아래처럼 둔다.
 
-Repository banner used for the project page.
-
-<p align="center">
-  <img src="docs/assets/banner.png" alt="Project Banner" width="100%" />
-</p>
-
-### Bot Overview
-
-Example repository overview image.
-
-<p align="center">
-  <img src="docs/images/screenshot-overview.svg" alt="Bot Overview" width="100%" />
-</p>
-
-### Reply Example
-
-Sample mention/reply flow image.
-
-<p align="center">
-  <img src="docs/images/screenshot-reply.svg" alt="Reply Example" width="100%" />
-</p>
-
-## Project structure
-
-```text
-.
-├─ bot.js
-├─ package.json
-├─ compose.yaml
-├─ Dockerfile
-├─ .env.example
-├─ workflows/
-│  └─ anima_preview3_qwen_txt2img_api.json
-└─ docs/
-   ├─ assets/banner.png
-   └─ images/
+```dotenv
+LLM_API_URL=http://host.docker.internal:11434/v1/chat/completions
+LLM_API_KEY=ollama
+LLM_MODEL=qwen2.5:7b
 ```
 
-## Requirements
+이 방식이 가장 간단하다.
 
-- Docker Engine with Compose
-- a Misskey bot token
-- a text backend such as Ollama or another OpenAI-compatible API
-- ComfyUI Desktop running on the host machine if you want image generation
+## 실행 방법
 
-## Quick start
-
-1. Copy the sample environment file.
+### 1) 준비
 
 ```bash
 cp .env.example .env
 ```
 
-2. Edit `.env`.
+그 다음 `.env`를 수정한다.
 
-Minimum text-only example:
+최소 항목 예시:
 
 ```dotenv
-MISSKEY_BASE_URL=https://misskey.example.com
+MISSKEY_BASE_URL=https://your-misskey.example.com
 MISSKEY_TOKEN=put_your_misskey_token_here
 LLM_API_URL=http://host.docker.internal:11434/v1/chat/completions
 LLM_API_KEY=ollama
 LLM_MODEL=qwen2.5:7b
-ENABLE_IMAGE_GENERATION=false
+SYSTEM_PROMPT=You are a helpful Misskey bot. Reply naturally in Korean unless the user clearly uses another language.
 ```
 
-ComfyUI image example:
-
-```dotenv
-MISSKEY_BASE_URL=https://misskey.example.com
-MISSKEY_TOKEN=put_your_misskey_token_here
-LLM_API_URL=http://host.docker.internal:11434/v1/chat/completions
-LLM_API_KEY=ollama
-LLM_MODEL=qwen2.5:7b
-
-ENABLE_IMAGE_GENERATION=true
-COMFYUI_BASE_URL=http://host.docker.internal:8000
-COMFYUI_WORKFLOW_FILE=/app/workflows/anima_preview3_qwen_txt2img_api.json
-COMFYUI_DIFFUSION_MODEL=anima-preview3-base.safetensors
-COMFYUI_TEXT_ENCODER=qwen_3_06b_base.safetensors
-COMFYUI_VAE=qwen_image_vae.safetensors
-```
-
-3. Build and start the bot.
+### 2) bot만 실행
 
 ```bash
 docker compose up -d --build
 ```
 
-4. Watch logs.
+로그 확인:
 
 ```bash
 docker compose logs -f misskey-llm-bot
 ```
 
-## ComfyUI notes
+중지:
 
-This repository does **not** bundle ComfyUI itself.  
-It expects an external ComfyUI Desktop instance, usually reachable from the bot container at:
-
-```text
-http://host.docker.internal:8000
+```bash
+docker compose down
 ```
 
-The included workflow targets the Anima Preview3 stack:
+## Ollama도 compose에서 같이 실행하고 싶다면
 
-- `anima-preview3-base.safetensors`
-- `qwen_3_06b_base.safetensors`
-- `qwen_image_vae.safetensors`
+공식 Ollama 문서는 CPU-only 컨테이너 예시로 `ollama/ollama` 이미지를 안내한다.
 
-The Compose file mounts `./workflows` into the container so the bot can read the workflow file without rebuilding every time.
+### 1) compose로 Ollama 같이 실행
 
-## Commands
-
-Text reply:
-```text
-@bot hello
+```bash
+docker compose --profile ollama up -d --build
 ```
 
-Image reply:
-```text
-@bot /img a whale flying in a blue sky
-@bot /image cozy greenhouse at night
-@bot /그림 별이 가득한 겨울 숲
-@bot /img square glass bottle universe
-@bot /img portrait winter greenhouse
-@bot /img landscape floating whale over mountains
-@bot /img 정사각형 유리병 속 우주
-@bot /img 세로 겨울 온실
-@bot /img 가로 산 위를 나는 고래
-@bot /img 1024x1024 dreamy night sky
-```
+### 2) `.env` 수정
 
-## Access control
-
-Set `ACCESS_MODE` in `.env`.
-
-Supported modes:
-
-- `off`
-- `local_only`
-- `followers_only`
-- `following_only`
-- `followers_or_local`
-- `following_or_local`
-- `mutual_or_local`
-
-Example:
+호스트 주소 대신 서비스 이름을 사용한다.
 
 ```dotenv
-ACCESS_MODE=following_or_local
-ALLOWED_INSTANCE=misskey.example.com
+LLM_API_URL=http://ollama:11434/v1/chat/completions
+LLM_API_KEY=ollama
+LLM_MODEL=qwen2.5:7b
 ```
 
-## Follow-back
-
-Enable automatic follow-back:
+native API를 쓰고 싶으면:
 
 ```dotenv
-AUTO_FOLLOW_BACK=true
+LLM_API_URL=http://ollama:11434/api/chat
 ```
 
-Only follow back users on the same instance:
+### 3) 모델 다운로드
 
-```dotenv
-AUTO_FOLLOW_LOCAL_ONLY=true
+예:
+
+```bash
+docker exec -it ollama ollama pull qwen2.5:7b
 ```
 
-## Notes
+## 자주 쓰는 명령
 
-- Normal text replies inherit the incoming visibility by default.
-- Generated image replies are clamped safely:
-  - `public` image replies become `home`
-  - narrower visibilities stay narrow
-- Image commands support `square`, `portrait`, `landscape`, `정사각형`, `세로`, `가로`, and direct `1024x1024` style sizes.
-- Startup logs now include `NSFW filter config.` for easier verification.
-- Keep `.env` out of Git.
-- If you use Docker with `sudo`, add it to the commands.
+이미지 재빌드 포함 재시작:
 
-## License
+```bash
+docker compose up -d --build
+```
 
-MIT. See [LICENSE](./LICENSE).
+로그 보기:
 
-## Upstream
+```bash
+docker compose logs -f misskey-llm-bot
+```
 
-See [UPSTREAM.md](./UPSTREAM.md).
+컨테이너 상태 보기:
+
+```bash
+docker compose ps
+```
+
+완전 중지:
+
+```bash
+docker compose down
+```
+
+Ollama 볼륨까지 삭제:
+
+```bash
+docker compose down -v
+```
+
+## 주의
+
+- `MISSKEY_TOKEN`에는 적어도 멘션을 읽고 노트를 작성할 수 있는 권한이 필요하다.
+- `ENABLE_AUTO_POST=false`로 두면 멘션/답글 응답 전용처럼 동작한다.
+- `MISSKEY_CHANNEL_ID`를 비워두면 일반 노트 멘션에도 답한다.
+- 이미 macOS 호스트에서 Ollama를 돌리고 있다면 굳이 compose 안에 Ollama를 또 띄우지 않아도 된다.

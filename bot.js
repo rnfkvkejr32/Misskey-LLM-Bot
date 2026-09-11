@@ -77,26 +77,26 @@ const config = {
   autoFollowBack: parseBoolean(process.env.AUTO_FOLLOW_BACK, false),
   autoFollowLocalOnly: parseBoolean(process.env.AUTO_FOLLOW_LOCAL_ONLY, false),
 
-  maxOutputChars: Math.max(10, parseNumber(process.env.MAX_OUTPUT_CHARS, 3000)),
+  maxOutputChars: Math.max(10, parseNumber(process.env.MAX_OUTPUT_CHARS, 3900)),
   logLevel: process.env.LOG_LEVEL?.trim().toLowerCase() || 'info',
 
   enableImageGeneration: parseBoolean(process.env.ENABLE_IMAGE_GENERATION, false),
-  comfyBaseUrl: trimTrailingSlash(process.env.COMFYUI_BASE_URL?.trim() || 'http://host.docker.internal:8000'),
-  comfyWorkflowFile: process.env.COMFYUI_WORKFLOW_FILE?.trim() || '/app/workflows/anima_preview3_qwen_txt2img_api.json',
-  comfyDiffusionModel: process.env.COMFYUI_DIFFUSION_MODEL?.trim() || 'anima-preview3-base.safetensors',
+  comfyBaseUrl: trimTrailingSlash(process.env.COMFYUI_BASE_URL?.trim() || 'http://host.docker.internal:8188'),
+  comfyWorkflowFile: process.env.COMFYUI_WORKFLOW_FILE?.trim() || '/app/workflows/anima_base_v1.0_api.json',
+  comfyDiffusionModel: process.env.COMFYUI_DIFFUSION_MODEL?.trim() || 'anima-base-v1.0.safetensors',
   comfyTextEncoder: process.env.COMFYUI_TEXT_ENCODER?.trim() || 'qwen_3_06b_base.safetensors',
   comfyVae: process.env.COMFYUI_VAE?.trim() || 'qwen_image_vae.safetensors',
   comfyWidth: Math.max(64, parseNumber(process.env.COMFYUI_WIDTH, 1024)),
   comfyHeight: Math.max(64, parseNumber(process.env.COMFYUI_HEIGHT, 1024)),
   comfyBatchSize: Math.max(1, parseNumber(process.env.COMFYUI_BATCH_SIZE, 1)),
-  comfySteps: Math.max(1, parseNumber(process.env.COMFYUI_STEPS, 50)),
+  comfySteps: Math.max(1, parseNumber(process.env.COMFYUI_STEPS, 40)),
   comfyCfg: parseNumber(process.env.COMFYUI_CFG, 4.5),
   comfySampler: process.env.COMFYUI_SAMPLER?.trim() || 'dpmpp_2m_sde_gpu',
   comfyScheduler: process.env.COMFYUI_SCHEDULER?.trim() || 'normal',
-  comfyPositivePrefix: process.env.COMFYUI_POSITIVE_PREFIX?.trim() || 'masterpiece, best quality, score_7',
+  comfyPositivePrefix: process.env.COMFYUI_POSITIVE_PREFIX?.trim() || 'masterpiece, best quality, score_7, safe',
   comfyNegative:
     process.env.COMFYUI_NEGATIVE?.trim() ||
-    'worst quality, low quality, score_1, score_2, score_3, blurry, bad anatomy, bad hands, extra fingers, missing fingers, extra arms, extra legs, cropped hands',
+    'worst quality, low quality, score_1, score_2, score_3, artist name, nsfw, blurry, bad anatomy, bad hands, extra fingers, missing fingers, extra arms, extra legs, cropped hands',
   comfyDenoise: parseNumber(process.env.COMFYUI_DENOISE, 1.0),
   imageCommandPrefixes: (process.env.IMAGE_COMMAND_PREFIXES || '/img,/image,/그림')
     .split(',')
@@ -113,6 +113,7 @@ const config = {
   nsfwBlockReview: parseBoolean(process.env.NSFW_BLOCK_REVIEW, true),
   nsfwBlockScore: parseNumber(process.env.NSFW_BLOCK_SCORE, 0.8),
   nsfwQuarantineDir: process.env.NSFW_QUARANTINE_DIR?.trim() || '/app/quarantine',
+  reactionEmojiOnImageQueue: process.env.REACTION_EMOJI_ON_IMAGE_QUEUE?.trim() || '❤️',
 };
 
 const misskeyWsUrl = config.misskeyWsUrl
@@ -410,6 +411,7 @@ function buildReplyPayload({
   note,
   text = '',
   fileIds = [],
+  cw = null,
   visibilityOverride = null,
   localOnlyOverride = null,
 }) {
@@ -419,6 +421,7 @@ function buildReplyPayload({
 
   const finalText = cutForMisskey(text || '');
   if (finalText) payload.text = finalText;
+  if (cw && String(cw).trim()) payload.cw = String(cw).trim();
   if (Array.isArray(fileIds) && fileIds.length > 0) payload.fileIds = fileIds;
 
   const channelId = note.channelId || config.misskeyChannelId;
@@ -458,10 +461,34 @@ async function sendNote(payload) {
   await misskeyHttp.post('/api/notes/create', payload);
 }
 
+async function reactToNote(noteId, reaction = config.reactionEmojiOnImageQueue) {
+  if (!noteId || !reaction) return;
+
+  try {
+    await misskeyHttp.post('/api/notes/reactions/create', {
+      noteId,
+      reaction,
+    });
+
+    log('info', 'Reaction sent.', {
+      noteId,
+      reaction,
+    });
+  } catch (error) {
+    const details = error?.response?.data || error?.message || String(error);
+    log('warn', 'Failed to send reaction.', {
+      noteId,
+      reaction,
+      details,
+    });
+  }
+}
+
 async function sendReply({
   text = '',
   note,
   fileIds = [],
+  cw = null,
   visibilityOverride = null,
   localOnlyOverride = null,
 }) {
@@ -469,6 +496,7 @@ async function sendReply({
     note,
     text,
     fileIds,
+    cw,
     visibilityOverride,
     localOnlyOverride,
   });
@@ -581,12 +609,12 @@ function parseImageRequest(text) {
   const presets = {
     square: [1024, 1024],
     정사각형: [1024, 1024],
-    portrait: [896, 1152],
-    vertical: [896, 1152],
-    세로: [896, 1152],
-    landscape: [1152, 896],
-    horizontal: [1152, 896],
-    가로: [1152, 896],
+    portrait: [768, 1344],
+    vertical: [768, 1344],
+    세로: [768, 1344],
+    landscape: [1344, 768],
+    horizontal: [1344, 768],
+    가로: [1344, 768],
   };
 
   if (presets[first]) {
@@ -842,6 +870,7 @@ async function generateImageViaComfy({ prompt, noteId, width, height }) {
   }
 
   log('info', 'Queued image generation.', { noteId, promptId });
+  await reactToNote(noteId, config.reactionEmojiOnImageQueue);
 
   const imageMeta = await waitForComfyImage(promptId);
   const downloaded = await downloadComfyImage(imageMeta);
@@ -852,15 +881,11 @@ async function generateImageViaComfy({ prompt, noteId, width, height }) {
     noteId,
   });
 
-  if (nsfwReview.blocked) {
-    const err = new Error('NSFW image blocked');
-    err.code = 'NSFW_BLOCKED';
-    err.nsfw = nsfwReview;
-    throw err;
-  }
-
   const uploaded = await uploadBufferToMisskeyDrive(downloaded);
-  return uploaded;
+  return {
+    uploadedFile: uploaded,
+    nsfwReview,
+  };
 }
 
 async function handleImageCommand(note, cleanedUserText) {
@@ -878,12 +903,29 @@ async function handleImageCommand(note, cleanedUserText) {
   }
 
   try {
-    const uploadedFile = await generateImageViaComfy({
+    const { uploadedFile, nsfwReview } = await generateImageViaComfy({
       prompt: imagePrompt,
       noteId: note.id,
       width: parsed.width,
       height: parsed.height,
     });
+
+    if (nsfwReview?.blocked) {
+      log('warn', 'Generated image marked by NSFW filter; applying CW instead of blocking.', {
+        noteId: note.id,
+        label: nsfwReview?.label || null,
+        score: nsfwReview?.score || null,
+        quarantinePath: nsfwReview?.quarantinePath || null,
+      });
+      await sendReply({
+        note,
+        text: 'NSFW에 의해 CW 처리되었어요.',
+        cw: 'NSFW',
+        fileIds: [uploadedFile.id],
+        visibilityOverride: imageVisibility,
+      });
+      return;
+    }
 
     await sendReply({
       note,
@@ -893,22 +935,6 @@ async function handleImageCommand(note, cleanedUserText) {
     });
   } catch (error) {
     const details = error?.response?.data || error?.message || String(error);
-
-    if (error?.code === 'NSFW_BLOCKED') {
-      log('warn', 'Generated image blocked by NSFW filter.', {
-        noteId: note.id,
-        label: error?.nsfw?.label || null,
-        score: error?.nsfw?.score || null,
-        quarantinePath: error?.nsfw?.quarantinePath || null,
-      });
-      await sendReply({
-        note,
-        text: '생성된 이미지가 NSFW 필터에 의해 차단되었어요.',
-        visibilityOverride: imageVisibility,
-      });
-      return;
-    }
-
     log('error', 'Failed to generate image via ComfyUI.', { noteId: note.id, details });
     await sendReply({
       note,
