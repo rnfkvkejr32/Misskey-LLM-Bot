@@ -3,6 +3,11 @@
 .env.*
 **/.env
 **/.env.*
+
+# Allow safe examples
+!.env.example
+!**/.env.example
+
 filtered.env
 
 # Node
