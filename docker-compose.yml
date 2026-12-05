@@ -12,6 +12,9 @@ services:
       - .env
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    networks:
+      - default
+      - misskey-ai-search
 
   discord-llm-bot:
     build:
@@ -29,6 +32,9 @@ services:
       - "host.docker.internal:host-gateway"
     depends_on:
       - nsfw-api
+    networks:
+      - default
+      - misskey-ai-search
 
   nsfw-api:
     build:
@@ -67,3 +73,9 @@ services:
       - ./input:/data/input
       - ./output:/data/output
     entrypoint: ["python", "-m", "app.cli"]
+
+networks:
+  default: {}
+  misskey-ai-search:
+    external: true
+    name: misskey-ai-search

@@ -6,7 +6,7 @@ ENV NODE_ENV=production
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
-COPY bot.js ./
+COPY bot.js llm-provider.js misskey-vision.js ./
 
 RUN chown -R node:node /app
 USER node
