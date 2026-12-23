@@ -198,6 +198,12 @@ Set `ENABLE_WEB_SEARCH=false` when not using SearXNG. The existing 4.4.0 search 
 
 ### 4. Build and run
 
+On first setup of image review or after clearing the model cache, prepare the weights once. The API mounts the model and input directories read-only. Skip this step if the weights are present.
+
+```bash
+docker compose run --rm --build --no-deps --entrypoint python nsfw-cli -c "import opennsfw2 as n2; n2.make_open_nsfw_model()"
+```
+
 Misskey only (with the generated-image review service when needed):
 
 ```bash

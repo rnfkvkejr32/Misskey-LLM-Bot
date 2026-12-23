@@ -50,12 +50,19 @@ services:
       SAFE_THRESHOLD: 0.2
       NSFW_THRESHOLD: 0.8
       MAX_UPLOAD_MB: 20
+      HOME: /tmp
+      KERAS_HOME: /tmp/keras
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=192m,mode=1777
     ports:
        - "127.0.0.1:8088:8000"
     volumes:
-      - ./cache:/models
-      - ./input:/data/input
-      - ./output:/data/output
+      - ./cache:/models:ro
+      - ./input:/data/input:ro
     restart: unless-stopped
 
   nsfw-cli:

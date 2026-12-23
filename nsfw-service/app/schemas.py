@@ -4,6 +4,8 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
+from .guard import MAX_BATCH
+
 
 class PredictionItem(BaseModel):
     path: str
@@ -12,7 +14,7 @@ class PredictionItem(BaseModel):
 
 
 class BatchPredictRequest(BaseModel):
-    paths: List[str] = Field(..., min_length=1)
+    paths: List[str] = Field(..., min_length=1, max_length=MAX_BATCH)
 
 
 class BatchPredictResponse(BaseModel):

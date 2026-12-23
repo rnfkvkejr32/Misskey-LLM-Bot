@@ -37,12 +37,19 @@ class NSFWService:
             return "nsfw"
         return "review"
 
+    @staticmethod
+    def prepare(image: Image.Image) -> np.ndarray:
+        return n2.preprocess_image(image, n2.Preprocessing.YAHOO)
+
     def _predict_with_model(self, image_paths: List[str]) -> List[float]:
-        model = self._ensure_model()
         processed = []
         for image_path in image_paths:
             with Image.open(image_path) as img:
-                processed.append(n2.preprocess_image(img, n2.Preprocessing.YAHOO))
+                processed.append(self.prepare(img))
+        return self.predict_prepared(processed)
+
+    def predict_prepared(self, processed: list[np.ndarray]) -> List[float]:
+        model = self._ensure_model()
         inputs = np.stack(processed, axis=0)
         predictions = model.predict(inputs, verbose=0)
         return [float(row[1]) for row in predictions]

@@ -198,6 +198,12 @@ SearXNG를 사용하지 않는 경우 `ENABLE_WEB_SEARCH=false`로 설정합니�
 
 ### 4. 빌드 및 실행
 
+이미지 검사를 처음 설치하거나 모델 캐시를 비운 경우 아래 명령으로 가중치를 먼저 준비합니다. API는 모델과 입력 폴더를 읽기 전용으로 사용합니다. 기존 가중치가 있으면 이 단계는 건너뜁니다.
+
+```bash
+docker compose run --rm --build --no-deps --entrypoint python nsfw-cli -c "import opennsfw2 as n2; n2.make_open_nsfw_model()"
+```
+
 Misskey만 실행 (필요한 생성 이미지 검사 서비스 포함):
 
 ```bash
