@@ -9,7 +9,7 @@ import dns from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import FormData from 'form-data';
-import * as cheerio from 'cheerio';
+import { readPageFields } from './web-page.js';
 import ipaddr from 'ipaddr.js';
 
 dotenv.config();
@@ -2944,55 +2944,10 @@ function decodeHtmlBuffer(buffer, contentType) {
 }
 
 function extractReadablePageText(html) {
-  const $ = cheerio.load(String(html || ''));
-
-  $('script,style,noscript,svg,canvas,iframe,form,button,input,select,textarea,template').remove();
-  $('nav,footer,aside').remove();
-
-  const title = collapseWhitespace(
-    $('meta[property="og:title"]').attr('content') ||
-    $('meta[name="twitter:title"]').attr('content') ||
-    $('title').first().text() ||
-    '',
-  );
-
-  const description = collapseWhitespace(
-    $('meta[name="description"]').attr('content') ||
-    $('meta[property="og:description"]').attr('content') ||
-    '',
-  );
-
-  const selectors = [
-    'article',
-    'main',
-    '[role="main"]',
-    '.markdown-body',
-    '.entry-content',
-    '.post-content',
-    '.article-content',
-    '#content',
-    '.content',
-    'body',
-  ];
-
-  let bodyText = '';
-  for (const selector of selectors) {
-    const node = $(selector).first();
-    if (!node.length) continue;
-    const text = collapseWhitespace(node.text());
-    if (text.length > bodyText.length) bodyText = text;
-    if (bodyText.length >= 1000 && selector !== 'body') break;
-  }
-
-  const combined = [description, bodyText]
-    .filter(Boolean)
-    .join('\n')
-    .replace(/\u0000/g, '')
-    .trim();
-
+  const { title, text } = readPageFields(html);
   return {
     title: truncateForContext(title, config.searchMaxTitleChars),
-    text: truncateForContext(combined, config.webFetchMaxCharsPerPage),
+    text: truncateForContext(text, config.webFetchMaxCharsPerPage),
   };
 }
 

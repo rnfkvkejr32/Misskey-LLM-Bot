@@ -1,0 +1,27 @@
+name: Bot checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --omit=dev --ignore-scripts --no-audit
+      - run: npm ci --omit=dev --ignore-scripts --no-audit
+        working-directory: discord-bot
+      - run: npm run check && npm --prefix discord-bot run check
+      - run: npm test
+      - name: Audit both production dependency trees
+        run: |
+          rc=0
+          npm audit --omit=dev --audit-level=high || rc=1
+          npm --prefix discord-bot audit --omit=dev --audit-level=high || rc=1
+          exit "$rc"

@@ -364,12 +364,15 @@ Misskey vision reply completed.
 
 2026년 12월 5일 실제 운영 환경에서 oMLX를 이용한 일반 대화, 웹 검색, Misskey 및 Discord 이미지 인식, Cloudflare R2 첨부파일 수집, ComfyUI 이미지 생성이 정상 동작함을 운영자가 확인했습니다. 이는 기능 검증이며 장시간 안정성 감사는 아닙니다. 다른 저장소 공급자, 사설 엔드포인트 및 모든 하드웨어·모델 조합은 실제 운영 검증되지 않았습니다.
 
-패치 제작 시 LLM 공급자 테스트 15개와 Misskey 이미지 인식 테스트 25개를 통과했습니다. 테스트 파일이 저장소에 포함되어 있다면 Node.js 20 이상 환경에서 프로젝트 루트에서 실행할 수 있습니다.
+프로젝트 루트에서 Node.js 24(최소 20.19.0)로 두 봇을 함께 검사합니다. 테스트는 로컬 예제 데이터를 사용하며 운영 계정이나 토큰이 필요 없습니다. GitHub Actions는 두 봇의 의존성 보안 경고를 보고하고, 높음 또는 심각 등급이 있으면 검사에 실패합니다.
 
 ```bash
-node --check bot.js
-node --check misskey-vision.js
-node --test tests/llm-provider.test.js tests/misskey-vision.test.mjs
+npm ci --omit=dev --ignore-scripts
+npm --prefix discord-bot ci --omit=dev --ignore-scripts
+npm run check && npm --prefix discord-bot run check
+npm test
+npm audit --omit=dev
+npm --prefix discord-bot audit --omit=dev
 ```
 
 업데이트 전 정상 작동하는 프로젝트 및 환경 파일을 백업하고 변경 사항을 확인한 후 변경된 서비스만 재빌드합니다. Ollama로 복귀하려면 기존 모델·URL·키를 복원하고 `LLM_PROVIDER=ollama` 또는 `auto`를 사용합니다. 텍스트 전용 모델은 이미지 인식을 비활성화합니다. 코드까지 원복해야 하는 경우 백업된 소스와 Dockerfile을 복원합니다. 메모리 여유가 충분하지 않다면 두 추론 엔진을 동시에 구동하지 않습니다.

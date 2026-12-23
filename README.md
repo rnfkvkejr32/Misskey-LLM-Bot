@@ -364,12 +364,15 @@ The `storage` field distinguishes `misskey-origin` and `external`. `hasFiles` in
 
 The operator confirmed ordinary conversation, web search, image understanding in Misskey and Discord, Cloudflare R2 attachment retrieval, and ComfyUI generation in the oMLX deployment on December 5, 2026. This was a functional test, not a long-term reliability audit. Other storage providers, private endpoints and all hardware/model combinations have not been tested in production.
 
-The patch-development tests covered the provider adapter (15 tests) and Misskey vision module (25 tests). If the test files are included in your checkout, run them from the project root with Node.js 20+:
+Use Node.js 24 (minimum 20.19.0) to run both bots' checks from the repository root. The tests use local fixtures and do not need production credentials. CI reports dependency advisories and fails on high or critical severity.
 
 ```bash
-node --check bot.js
-node --check misskey-vision.js
-node --test tests/llm-provider.test.js tests/misskey-vision.test.mjs
+npm ci --omit=dev --ignore-scripts
+npm --prefix discord-bot ci --omit=dev --ignore-scripts
+npm run check && npm --prefix discord-bot run check
+npm test
+npm audit --omit=dev
+npm --prefix discord-bot audit --omit=dev
 ```
 
 For updates, back up the working project and environment files, review changes before applying them, and rebuild only the modified services. To switch back to Ollama, restore the prior model/URL/key configuration and set `LLM_PROVIDER=ollama` (or `auto`). Disable vision when using a text-only model. Restore the backed-up source and Dockerfiles if a full rollback is needed. Avoid running both memory-intensive engines at once unless the host has sufficient memory.

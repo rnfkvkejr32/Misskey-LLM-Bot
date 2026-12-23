@@ -5,7 +5,7 @@ ENV NODE_ENV=production
 ENV NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev \
+RUN npm ci --omit=dev --ignore-scripts \
     && node -e "Promise.all([import('dotenv'), import('discord.js'), import('axios'), import('form-data')]).then(() => console.log('Dependency check passed.'))" \
     && npm cache clean --force
 
